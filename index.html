@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HackForgeTax Termux</title>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+  <style>
+    body {
+      background: #000000;
+      color: #00ff66;
+      font-family: monospace;
+      margin: 0;
+      padding: 12px;
+      font-size: 14px;
+    }
+    #output {
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 10px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .prompt {
+      color: #58a6ff;
+      font-weight: bold;
+    }
+    #cmd {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-family: monospace;
+      font-size: 14px;
+      outline: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="output">Termux Web Shell v2.0 - HackForgeTax
+Gõ "help" để xem danh sách lệnh.
+--------------------------------------------------
+</div>
+  <div class="row">
+    <span class="prompt">~ $</span>
+    <input id="cmd" type="text" placeholder="Nhập lệnh Termux..." autofocus />
+  </div>
+
+  <script>
+    const output = document.getElementById("output");
+    const cmdInput = document.getElementById("cmd");
+
+    // Hệ thống file ảo lưu trong trình duyệt
+    let files = JSON.parse(localStorage.getItem("termux_files") || '{"hello.py": "print(\'Xin chao tu Python!\')", "test.js": "console.log(10 + 25)"}');
+    let pyodide = null;
+
+    function saveFiles() {
+      localStorage.setItem("termux_files", JSON.stringify(files));
+    }
+
+    function print(text) {
+      output.textContent += text + "\n";
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+
+    async function initPython() {
+      if (!pyodide) {
+        print("Đang tải môi trường Python lần đầu (chờ vài giây)...");
+        pyodide = await loadPyodide();
+        print("Python đã sẵn sàng!");
+      }
+      return pyodide;
+    }
+
+    async function runCommand(raw) {
+      const input = raw.trim();
+      if (!input) return;
+      print(`~ $ ${input}`);
+
+      const parts = input.split(" ");
+      const cmd = parts[0];
+      const arg = input.slice(cmd.length).trim();
+
+      if (cmd === "help") {
+        print("Lệnh hỗ trợ:");
+        print("  ls                  - Liệt kê file");
+        print("  pwd                 - Xem thư mục hiện tại");
+        print("  touch <tên_file>    - Tạo file mới");
+        print("  write <file> <nội_dung> - Ghi code vào file");
+        print("  cat <tên_file>      - Xem nội dung file");
+        print("  rm <tên_file>       - Xóa file");
+        print("  python <tên_file>   - Chạy file Python (VD: python hello.py)");
+        print("  py <code>           - Chạy nhanh lệnh Python");
+        print("  node <tên_file>     - Chạy file JS (VD: node test.js)");
+        print("  js <code>           - Chạy nhanh lệnh JS");
+        print("  pkg install python  - Cài sẵn môi trường Python");
+        print("  clear               - Xóa màn hình");
+      } else if (cmd === "clear") {
+        output.textContent = "";
+      } else if (cmd === "pwd") {
+        print("/data/data/com.termux/files/home");
+      } else if (cmd === "ls") {
+        const names = Object.keys(files);
+        print(names.length ? names.join("   ") : "(Thư mục trống)");
+      } else if (cmd === "touch") {
+        if (!arg) return print("Dùng: touch <tên_file>");
+        files[arg] = files[arg] || "";
+        saveFiles();
+        print(`Đã tạo file: ${arg}`);
+      } else if (cmd === "write") {
+        const spaceIdx = arg.indexOf(" ");
+        if (spaceIdx === -1) return print("Dùng: write <tên_file> <nội_dung>");
+        const fname = arg.slice(0, spaceIdx);
+        const content = arg.slice(spaceIdx + 1);
+        files[fname] = content;
+        saveFiles();
+        print(`Đã lưu vào ${fname}`);
+      } else if (cmd === "cat") {
+        if (!files[arg]) return print(`cat: ${arg}: Không tìm thấy file`);
+        print(files[arg]);
+      } else if (cmd === "rm") {
+        if (!files[arg]) return print(`rm: ${arg}: Không tìm thấy file`);
+        delete files[arg];
+        saveFiles();
+        print(`Đã xóa ${arg}`);
+      } else if (cmd === "pkg" && arg === "install python") {
+        await initPython();
+      } else if (cmd === "py") {
+        if (!arg) return print("Dùng: py <code python>");
+        try {
+          const py = await initPython();
+          py.runPython(`
+import sys, io
+sys.stdout = io.StringIO()
+`);
+          const res = await py.runPythonAsync(arg);
+          const stdout = py.runPython("sys.stdout.getvalue()");
+          if (stdout) print(stdout.trim());
+          if (res !== undefined) print(String(res));
+        } catch (e) {
+          print("Lỗi Python:\n" + e.message);
+        }
+      } else if (cmd === "python") {
+        if (!files[arg]) return print(`python: không mở được file '${arg}'`);
+        await runCommand("py " + files[arg]);
+      } else if (cmd === "js") {
+        try {
+          const logs = [];
+          const origLog = console.log;
+          console.log = (...a) => logs.push(a.join(" "));
+          const res = eval(arg);
+          console.log = origLog;
+          if (logs.length) print(logs.join("\n"));
+          if (res !== undefined) print("=> " + String(res));
+        } catch (e) {
+          print("Lỗi JS: " + e.message);
+        }
+      } else if (cmd === "node") {
+        if (!files[arg]) return print(`node: không tìm thấy file '${arg}'`);
+        await runCommand("js " + files[arg]);
+      } else {
+        print(`${cmd}: command not found (gõ "help" để xem lệnh)`);
+      }
+    }
+
+    cmdInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const val = cmdInput.value;
+        cmdInput.value = "";
+        runCommand(val);
+      }
+    });
+  </script>
+</body>
+</html>
