@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HackForgeTax Tool</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 10px;
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: monospace;
+      font-size: 14px;
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #238636;
+      color: #fff;
+      border: none;
+      font-family: monospace;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-blue { background: #1f6feb; }
+    .btn-gray { background: #30363d; }
+    #log {
+      background: #010409;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 10px;
+      min-height: 260px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 10px;
+      line-height: 1.4;
+    }
+    .cmd-box {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    #cmd {
+      flex: 1;
+      padding: 9px;
+      border-radius: 6px;
+      border: 1px solid #30363d;
+      background: #161b22;
+      color: #fff;
+      font-family: monospace;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="bar">
+    <label class="btn">
+      📥 CHỌN FILE
+      <input id="pickFile" type="file" accept="*/*" style="display:none" />
+    </label>
+    <button class="btn btn-blue" onclick="openTool()">⚔️ MỞ TOOL</button>
+    <button class="btn btn-gray" onclick="listFiles()">📂 FILE</button>
+    <button class="btn btn-gray" onclick="clearLog()">🧹 XÓA</button>
+  </div>
+
+  <div id="log">Sẵn sàng!
+1. Bấm nút xanh "📥 CHỌN FILE" để đưa file vào.
+2. Bấm nút xanh dương "⚔️ MỞ TOOL" để chỉnh save game.
+----------------------------------------
+</div>
+
+  <div class="cmd-box">
+    <input id="cmd" type="text" placeholder="Gõ lệnh: help, ls, khanh, clear..." />
+    <button class="btn btn-blue" onclick="sendCmd()">GỬI</button>
+  </div>
+
+  <script>
+    const RELIC_IDS = [
+      "twinseal","spine","brace","gear","endlessaxle","tongs","repair","sicklehammer",
+      "speed","trophyclaw","deeppearl","funeralledger","dragonheart","dragonpardon",
+      "dragonseal","phoenix","crown","oracledie","lifecontract","dawnsheath","ghostledger",
+      "goldgear","royalnail","royalseal","everwick","cornerstone","bellows","anvil",
+      "mallet","chalk","powder","incense"
+    ];
+
+    const logEl = document.getElementById("log");
+    const cmdEl = document.getElementById("cmd");
+    const pickFileEl = document.getElementById("pickFile");
+
+    let files = {};
+    try { files = JSON.parse(localStorage.getItem("kft_files") || "{}"); } catch (e) { files = {}; }
+
+    let active = null; // { name, wrap, data }
+
+    function out(msg) {
+      logEl.textContent += msg + "\n";
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+
+    function clearLog() {
+      logEl.textContent = "";
+    }
+
+    function saveStore() {
+      try { localStorage.setItem("kft_files", JSON.stringify(files)); } catch (e) {}
+    }
+
+    function listFiles() {
+      const keys = Object.keys(files);
+      out(keys.length ? "File đang có: " + keys.join(", ") : "Chưa có file nào. Hãy bấm 📥 CHỌN FILE.");
+    }
+
+    pickFileEl.addEventListener("change", function () {
+      const f = this.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        files[f.name] = String(ev.target.result || "");
+        saveStore();
+        out("✔ Đã nhập file: " + f.name);
+        if (f.name.toLowerCase().endsWith(".json")) {
+          tryLoadJson(f.name);
+        }
+      };
+      reader.readAsText(f);
+      this.value = "";
+    });
+
+    function tryLoadJson(fname) {
+      try {
+        const wrap = JSON.parse(files[fname]);
+        const data = wrap && wrap.payload ? JSON.parse(wrap.payload) : wrap;
+        active = { name: fname, wrap: wrap || {}, data: data || {} };
+        out("✔ Đã nạp file save: " + fname);
+        showMenu();
+      } catch (err) {
+        out("✘ File không phải JSON hợp lệ: " + err.message);
+      }
+    }
+
+    function openTool() {
+      const jsonNames = Object.keys(files).filter(n => n.toLowerCase().endsWith(".json") && !n.toLowerCase().endsWith("_mod.json"));
+      if (!jsonNames.length) {
+        out("✘ Bạn chưa nhập file .json nào! Hãy bấm 📥 CHỌN FILE.");
+        return;
+      }
+      tryLoadJson(jsonNames[jsonNames.length - 1]);
+    }
+
+    function showMenu() {
+      if (!active) return;
+      out("\n=== ĐANG SỬA: " + active.name + " ===");
+      out("Gõ 1 : Full Vật Phẩm & Kiếm Max");
+      out("Gõ 2 : Gọt Tất Cả Chỉ Số Về 0");
+      out("Gõ 3 : Buff Tiền (Vàng 1e30, Điểm tinh linh 999999)");
+      out("Gõ 4 : Bật Endless & Hồi Nến Sinh Mệnh");
+      out("Gõ 5 : Full 9 Ô Thánh Vật Rank 99");
+      out("Gõ 8 : Lưu & Tải File *_mod.json về máy");
+      out("Gõ 0 : Thoát menu chỉnh sửa");
+      out("----------------------------------------");
+    }
+
+    async function sha256B64(text) {
+      const buf = new TextEncoder().encode(text);
+      const hash = await crypto.subtle.digest("SHA-256", buf);
+      const arr = new Uint8Array(hash);
+      let s = "";
+      for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]);
+      return btoa(s);
+    }
+
+    async function exportMod() {
+      if (!active) return out("✘ Chưa mở file nào.");
+      const outName = active.name.replace(/\.json$/i, "") + "_mod.json";
+      const payloadStr = JSON.stringify(active.data);
+      const checksum = await sha256B64(payloadStr);
+      const outObj = {
+        version: Number(active.wrap.version || 1),
+        payload: payloadStr,
+        checksum: checksum
+      };
+      const finalStr = JSON.stringify(outObj);
+      files[outName] = finalStr;
+      saveStore();
+
+      const blob = new Blob([finalStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = outName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      out("✔ Đã xuất & tải file: " + outName);
+    }
+
+    async function handleToolChoice(ch) {
+      const d = active.data;
+      if (!d.campaign || typeof d.campaign !== "object") d.campaign = {};
+      const c = d.campaign;
+
+      if (ch === "0") {
+        active = null;
+        out("Đã thoát menu chỉnh sửa.");
+      } else if (ch === "1") {
+        Object.assign(c, {
+          wallet: 1e30, startWallet: 1e30, swordCredits: 999999,
+          rewindCharges: 999, wardCharges: 999, mutationTickets: 999,
+          grudgeTickets: 999, silverSheaths: 99, creditShelfSlots: 1,
+          codexBooks: 1, heatCharms: 1, soulBellInstalled: true, deathBattleUnlocked: true,
+          knifeTickets: [0,0,0,0,0], boughtTickets: [0,0,0,999,999],
+          ossuaryTickets: [999,999,999,999,999], unlockedRelics: RELIC_IDS.slice()
+        });
+        if (Array.isArray(c.relics)) c.relics.forEach(r => { if (r && typeof r === "object") r.rank = 99; });
+        if (Array.isArray(d.swords)) {
+          d.swords.forEach(s => {
+            if (s && typeof s === "object") {
+              Object.assign(s, { grade: 999, highestVisualGrade: 999, broken: false, value: 1e30 });
+              if (!s.effects || typeof s.effects !== "object") s.effects = {};
+              Object.assign(s.effects, { successes: 999, greatMultiplier: 99.0, mutationDamage: 999, mutationSpeed: 999 });
+            }
+          });
+        }
+        out("✔ Đã Full Vật Phẩm & Kiếm Max!");
+      } else if (ch === "2") {
+        c.boughtTickets = [0,0,0,0,0];
+        c.knifeTickets = [9,2,5,12,2];
+        Object.assign(c, { mutationTickets: 0, brokenSwords: 0, damageEvents: 0, holdEvents: 0, greatEvents: 0 });
+        if (Array.isArray(d.swords)) {
+          d.swords.forEach(s => {
+            if (s && typeof s === "object") {
+              s.broken = false;
+              if (!s.effects || typeof s.effects !== "object") s.effects = {};
+              Object.assign(s.effects, { successes: 0, mutationDamage: 0, mutationSpeed: 0 });
+            }
+          });
+        }
+        out("✔ Đã gọt tất cả chỉ số về 0!");
+      } else if (ch === "3") {
+        Object.assign(c, { wallet: 1e30, startWallet: 1e30, swordCredits: 999999 });
+        out("✔ Đã buff Vàng = 1e30 & Điểm tinh linh = 999999!");
+      } else if (ch === "4") {
+        Object.assign(c, {
+          endless: true, contractCleared: true, missedTributes: 0,
+          totalMissedTributes: 0, soulBellInstalled: true, deathBattleUnlocked: true
+        });
+        out("✔ Đã bật Endless & hồi Nến Sinh Mệnh!");
+      } else if (ch === "5") {
+        c.creditShelfSlots = 1;
+        c.unlockedRelics = RELIC_IDS.slice();
+        c.relics = RELIC_IDS.slice(0, 9).map(id => ({ id: id, rank: 99 }));
+        out("✔ Đã Full 9 Ô Thánh Vật Rank 99!");
+      } else if (ch === "8") {
+        await exportMod();
+      } else {
+        out("Chọn 1, 2, 3, 4, 5, 8 hoặc 0.");
+      }
+    }
+
+    async function sendCmd() {
+      const raw = cmdEl.value.trim();
+      cmdEl.value = "";
+      if (!raw) return;
+      out("$ " + raw);
+
+      if (active && /^[0-9]$/.test(raw)) {
+        await handleToolChoice(raw);
+        return;
+      }
+
+      if (raw === "help") {
+        out("Lệnh: help | ls | khanh | clear | js <code_js>");
+      } else if (raw === "ls") {
+        listFiles();
+      } else if (raw === "khanh") {
+        openTool();
+      } else if (raw === "clear") {
+        clearLog();
+      } else if (raw.startsWith("js ")) {
+        try {
+          const res = eval(raw.slice(3));
+          if (res !== undefined) out("=> " + String(res));
+        } catch (e) {
+          out("Lỗi: " + e.message);
+        }
+      } else {
+        out("Không rõ lệnh. Gõ 'help' hoặc bấm nút ở trên.");
+      }
+    }
+
+    cmdEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") sendCmd();
+    });
+  </script>
+</body>
+</html>
